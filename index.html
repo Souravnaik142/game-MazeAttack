@@ -1,3 +1,4 @@
+<!DOCTYPE html>
 <meta charset="UTF-8">
 <title>Modern Maze Game</title>
 <style>
@@ -44,8 +45,13 @@
     cursor: pointer;
   }
 
-  .btn {
+  .btn-container {
+    display: flex;
+    gap: 12px;
     margin-top: 12px;
+  }
+
+  .btn {
     padding: 10px 20px;
     font-size: 16px;
     background: rgba(255, 255, 255, 0.1);
@@ -94,24 +100,27 @@
   <canvas id="mazeCanvas"></canvas>
 </div>
 
-<button class="btn" onclick="giveUp()">❌ Give Up</button>
-<button class="btn" onclick="startGame()">🔄 New Maze</button>
+<!-- Buttons side by side -->
+<div class="btn-container">
+  <button class="btn" onclick="btnClick(); giveUp()">❌ Give Up</button>
+  <button class="btn" onclick="btnClick(); startGame()">🔄 New Maze</button>
+</div>
 
 <!-- Start Screen -->
 <div class="overlay" id="startScreen">
   <h1>🌀 Maze Challenge</h1>
   <p>Enter your name to begin:</p>
   <input id="nameInput" placeholder="Your Name" />
-  <button class="btn" onclick="begin()">▶ Start Game</button>
+  <button class="btn" onclick="btnClick(); begin()">▶ Start Game</button>
 </div>
 
 <!-- Game Over Screen -->
 <div class="overlay" id="gameOverScreen" style="display:none;">
   <h2 id="gameOverMsg">Game Over!</h2>
-  <button class="btn" onclick="restart()">🔄 Play Again</button>
+  <button class="btn" onclick="btnClick(); restart()">🔄 Play Again</button>
 </div>
 
-<!-- Music -->
+<!-- Music & Sounds -->
 <audio id="bgMusic" loop>
   <source src="https://cdn.pixabay.com/download/audio/2023/01/26/audio_391f85a5a5.mp3?filename=arcade-music-loop-140036.mp3" type="audio/mpeg">
 </audio>
@@ -120,6 +129,9 @@
 </audio>
 <audio id="winSound">
   <source src="https://cdn.pixabay.com/download/audio/2021/08/04/audio_3f6b2b7cf9.mp3?filename=success-1-6297.mp3" type="audio/mpeg">
+</audio>
+<audio id="btnSound">
+  <source src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_95dcf18441.mp3?filename=menu-click-89198.mp3" type="audio/mpeg">
 </audio>
 
 <script>
@@ -277,7 +289,6 @@
     const cellSize = canvas.width / cols;
     const x = Math.floor(e.offsetX / cellSize);
     const y = Math.floor(e.offsetY / cellSize);
-    // Only allow moving if clicked cell is adjacent
     if (Math.abs(player.row - y) + Math.abs(player.col - x) === 1) {
       movePlayer(y, x);
     }
@@ -308,6 +319,10 @@
   function restart() {
     document.getElementById("gameOverScreen").style.display = "none";
     startGame();
+  }
+
+  function btnClick() {
+    document.getElementById("btnSound").play();
   }
 
   window.addEventListener("resize", drawMaze);
