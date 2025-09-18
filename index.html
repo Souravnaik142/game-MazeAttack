@@ -1,0 +1,314 @@
+<meta charset="UTF-8">
+<title>Modern Maze Game</title>
+<style>
+  body {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+    font-family: 'Poppins', sans-serif;
+    color: #fff;
+    overflow-x: hidden;
+  }
+
+  .hud {
+    margin: 10px 0;
+    display: flex;
+    justify-content: space-between;
+    width: 90vmin;
+    max-width: 600px;
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  .frame {
+    width: 90vmin;
+    height: 90vmin;
+    max-width: 600px;
+    max-height: 600px;
+    border: 4px solid rgba(255,255,255,0.3);
+    border-radius: 20px;
+    box-shadow: 0 8px 25px rgba(0,0,0,0.6), inset 0 0 25px rgba(255,255,255,0.1);
+    overflow: hidden;
+    position: relative;
+  }
+
+  canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    background: #111;
+    border-radius: 20px;
+    cursor: pointer;
+  }
+
+  .btn {
+    margin-top: 12px;
+    padding: 10px 20px;
+    font-size: 16px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 12px;
+    color: #fff;
+    backdrop-filter: blur(6px);
+    cursor: pointer;
+    transition: all 0.3s ease;
+  }
+  .btn:hover {
+    background: rgba(255,255,255,0.25);
+    transform: scale(1.05);
+  }
+
+  /* Overlay screens */
+  .overlay {
+    position: fixed;
+    top:0; left:0; right:0; bottom:0;
+    background: rgba(0,0,0,0.8);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 999;
+  }
+  .overlay input {
+    padding: 10px;
+    font-size: 16px;
+    margin: 10px;
+    border-radius: 8px;
+    border: none;
+    text-align: center;
+  }
+</style>
+
+<!-- HUD -->
+<div class="hud">
+  <div id="playerName">Player: -</div>
+  <div id="moves">Moves: 0</div>
+  <div id="status">Reach the 🟩 goal!</div>
+  <div id="highScore">🏆 High Score: 0</div>
+</div>
+
+<div class="frame">
+  <canvas id="mazeCanvas"></canvas>
+</div>
+
+<button class="btn" onclick="giveUp()">❌ Give Up</button>
+<button class="btn" onclick="startGame()">🔄 New Maze</button>
+
+<!-- Start Screen -->
+<div class="overlay" id="startScreen">
+  <h1>🌀 Maze Challenge</h1>
+  <p>Enter your name to begin:</p>
+  <input id="nameInput" placeholder="Your Name" />
+  <button class="btn" onclick="begin()">▶ Start Game</button>
+</div>
+
+<!-- Game Over Screen -->
+<div class="overlay" id="gameOverScreen" style="display:none;">
+  <h2 id="gameOverMsg">Game Over!</h2>
+  <button class="btn" onclick="restart()">🔄 Play Again</button>
+</div>
+
+<!-- Music -->
+<audio id="bgMusic" loop>
+  <source src="https://cdn.pixabay.com/download/audio/2023/01/26/audio_391f85a5a5.mp3?filename=arcade-music-loop-140036.mp3" type="audio/mpeg">
+</audio>
+<audio id="moveSound">
+  <source src="https://cdn.pixabay.com/download/audio/2021/09/30/audio_b3a78a00d2.mp3?filename=click-21156.mp3" type="audio/mpeg">
+</audio>
+<audio id="winSound">
+  <source src="https://cdn.pixabay.com/download/audio/2021/08/04/audio_3f6b2b7cf9.mp3?filename=success-1-6297.mp3" type="audio/mpeg">
+</audio>
+
+<script>
+  const canvas = document.getElementById("mazeCanvas");
+  const ctx = canvas.getContext("2d");
+  const rows = 15, cols = 15;
+
+  let maze = [], stack = [];
+  let player = { row: 0, col: 0 };
+  const goal = { row: rows - 1, col: cols - 1 };
+  let moves = 0, playerName = "-", highScore = localStorage.getItem("mazeHighScore") || 0;
+
+  document.getElementById("highScore").textContent = "🏆 High Score: " + highScore;
+
+  function resizeCanvas() {
+    canvas.width = canvas.clientWidth;
+    canvas.height = canvas.clientHeight;
+  }
+
+  function generateMaze() {
+    maze = [];
+    for (let r = 0; r < rows; r++) {
+      let row = [];
+      for (let c = 0; c < cols; c++) {
+        row.push({ visited: false, walls: [true, true, true, true] });
+      }
+      maze.push(row);
+    }
+
+    let current = maze[0][0];
+    current.visited = true;
+    stack = [{ r: 0, c: 0 }];
+
+    while (stack.length > 0) {
+      let { r, c } = stack.pop();
+      let neighbors = [];
+
+      if (r > 0 && !maze[r - 1][c].visited) neighbors.push({ r: r - 1, c, dir: 0 });
+      if (c < cols - 1 && !maze[r][c + 1].visited) neighbors.push({ r, c: c + 1, dir: 1 });
+      if (r < rows - 1 && !maze[r + 1][c].visited) neighbors.push({ r: r + 1, c, dir: 2 });
+      if (c > 0 && !maze[r][c - 1].visited) neighbors.push({ r, c: c - 1, dir: 3 });
+
+      if (neighbors.length > 0) {
+        stack.push({ r, c });
+        let choice = neighbors[Math.floor(Math.random() * neighbors.length)];
+        let nr = choice.r, nc = choice.c, dir = choice.dir;
+
+        maze[r][c].walls[dir] = false;
+        if (dir === 0) maze[nr][nc].walls[2] = false;
+        if (dir === 1) maze[nr][nc].walls[3] = false;
+        if (dir === 2) maze[nr][nc].walls[0] = false;
+        if (dir === 3) maze[nr][nc].walls[1] = false;
+
+        maze[nr][nc].visited = true;
+        stack.push({ r: nr, c: nc });
+      }
+    }
+  }
+
+  function drawMaze() {
+    resizeCanvas();
+    const cellSize = canvas.width / cols;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Draw walls
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(0,255,255,0.6)";
+    ctx.shadowBlur = 8;
+    ctx.shadowColor = "cyan";
+    ctx.beginPath();
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const x = c * cellSize, y = r * cellSize;
+        const cell = maze[r][c];
+
+        if (cell.walls[0]) { ctx.moveTo(x, y); ctx.lineTo(x + cellSize, y); }
+        if (cell.walls[1]) { ctx.moveTo(x + cellSize, y); ctx.lineTo(x + cellSize, y + cellSize); }
+        if (cell.walls[2]) { ctx.moveTo(x + cellSize, y + cellSize); ctx.lineTo(x, y + cellSize); }
+        if (cell.walls[3]) { ctx.moveTo(x, y + cellSize); ctx.lineTo(x, y); }
+      }
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Goal
+    ctx.fillStyle = "limegreen";
+    const gSize = cellSize * 0.6;
+    ctx.fillRect(
+      goal.col * cellSize + (cellSize - gSize) / 2,
+      goal.row * cellSize + (cellSize - gSize) / 2,
+      gSize, gSize
+    );
+
+    // Player
+    ctx.shadowBlur = 15;
+    ctx.shadowColor = "dodgerblue";
+    ctx.fillStyle = "dodgerblue";
+    ctx.beginPath();
+    ctx.arc(
+      player.col * cellSize + cellSize / 2,
+      player.row * cellSize + cellSize / 2,
+      cellSize / 3, 0, Math.PI * 2
+    );
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  function movePlayer(newRow, newCol) {
+    if (newRow < 0 || newRow >= rows || newCol < 0 || newCol >= cols) return;
+    const cell = maze[player.row][player.col];
+    let dir = null;
+
+    if (newRow < player.row) dir = 0;
+    if (newCol > player.col) dir = 1;
+    if (newRow > player.row) dir = 2;
+    if (newCol < player.col) dir = 3;
+
+    if (dir !== null && !cell.walls[dir]) {
+      player.row = newRow;
+      player.col = newCol;
+      moves++;
+      document.getElementById("moves").textContent = "Moves: " + moves;
+      document.getElementById("moveSound").play();
+    }
+
+    if (player.row === goal.row && player.col === goal.col) {
+      document.getElementById("status").textContent = "🎉 You Won!";
+      document.getElementById("winSound").play();
+
+      if (!highScore || moves < highScore) {
+        highScore = moves;
+        localStorage.setItem("mazeHighScore", moves);
+        document.getElementById("highScore").textContent = "🏆 High Score: " + highScore;
+      }
+
+      setTimeout(() => {
+        document.getElementById("gameOverMsg").textContent = `🎉 ${playerName}, You Won in ${moves} moves!`;
+        document.getElementById("gameOverScreen").style.display = "flex";
+      }, 800);
+    }
+
+    drawMaze();
+  }
+
+  // Keyboard
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowUp" || e.key === "w") movePlayer(player.row - 1, player.col);
+    if (e.key === "ArrowDown" || e.key === "s") movePlayer(player.row + 1, player.col);
+    if (e.key === "ArrowLeft" || e.key === "a") movePlayer(player.row, player.col - 1);
+    if (e.key === "ArrowRight" || e.key === "d") movePlayer(player.row, player.col + 1);
+  });
+
+  // Mouse control
+  canvas.addEventListener("click", (e) => {
+    const cellSize = canvas.width / cols;
+    const x = Math.floor(e.offsetX / cellSize);
+    const y = Math.floor(e.offsetY / cellSize);
+    // Only allow moving if clicked cell is adjacent
+    if (Math.abs(player.row - y) + Math.abs(player.col - x) === 1) {
+      movePlayer(y, x);
+    }
+  });
+
+  function startGame() {
+    generateMaze();
+    player = { row: 0, col: 0 };
+    moves = 0;
+    document.getElementById("moves").textContent = "Moves: 0";
+    document.getElementById("status").textContent = "Reach the 🟩 goal!";
+    drawMaze();
+  }
+
+  function begin() {
+    playerName = document.getElementById("nameInput").value || "Player";
+    document.getElementById("playerName").textContent = "Player: " + playerName;
+    document.getElementById("startScreen").style.display = "none";
+    document.getElementById("bgMusic").play();
+    startGame();
+  }
+
+  function giveUp() {
+    document.getElementById("gameOverMsg").textContent = `😢 ${playerName}, Game Over!`;
+    document.getElementById("gameOverScreen").style.display = "flex";
+  }
+
+  function restart() {
+    document.getElementById("gameOverScreen").style.display = "none";
+    startGame();
+  }
+
+  window.addEventListener("resize", drawMaze);
+</script>
